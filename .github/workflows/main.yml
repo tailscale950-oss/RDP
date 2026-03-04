@@ -1,0 +1,74 @@
+name: Create Dynamic Windows RDP
+
+on:
+  workflow_dispatch:
+    inputs:
+      vm_name:
+        description: "Enter VM Name"
+        required: true
+        default: "github-rdp-vm"
+      location:
+        description: "Azure Region"
+        required: true
+        default: "eastus"
+      vm_size:
+        description: "VM Size"
+        required: true
+        default: "Standard_B1s"
+      admin_username:
+        description: "Admin Username"
+        required: true
+        default: "azureuser"
+      admin_password:
+        description: "Admin Password"
+        required: true
+        default: "StrongPassword@1234"
+
+jobs:
+  create-vm:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Azure Login
+        uses: azure/login@v1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+
+      - name: Create Resource Group
+        run: |
+          az group create \
+            --name ${{ github.event.inputs.vm_name }}-rg \
+            --location ${{ github.event.inputs.location }}
+
+      - name: Create Windows VM
+        run: |
+          az vm create \
+            --resource-group ${{ github.event.inputs.vm_name }}-rg \
+            --name ${{ github.event.inputs.vm_name }} \
+            --image Win2022Datacenter \
+            --admin-username ${{ github.event.inputs.admin_username }} \
+            --admin-password "${{ github.event.inputs.admin_password }}" \
+            --size ${{ github.event.inputs.vm_size }} \
+            --public-ip-sku Standard
+
+      - name: Open RDP Port 3389
+        run: |
+          az vm open-port \
+            --resource-group ${{ github.event.inputs.vm_name }}-rg \
+            --name ${{ github.event.inputs.vm_name }} \
+            --port 3389
+
+      - name: Show Public IP
+        run: |
+          echo "===== RDP DETAILS ====="
+          IP=$(az vm show -d \
+            --resource-group ${{ github.event.inputs.vm_name }}-rg \
+            --name ${{ github.event.inputs.vm_name }} \
+            --query publicIps -o tsv)
+          echo "IP Address: $IP"
+          echo "Username: ${{ github.event.inputs.admin_username }}"
+          echo "Password: ${{ github.event.inputs.admin_password }}"
+          echo "======================="
